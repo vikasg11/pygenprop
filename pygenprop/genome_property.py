@@ -8,6 +8,7 @@ Description: The genome property class.
 
 import json
 
+from pygenprop.constants import DEFAULT_ASSIGNMENT_THRESHOLD
 
 class GenomeProperty(object):
     """
@@ -15,7 +16,7 @@ class GenomeProperty(object):
     organism as proven by the presence of genes found in its genome.
     """
 
-    def __init__(self, accession_id, name, property_type, threshold=0, parents=None,
+    def __init__(self, accession_id, name, property_type, threshold=DEFAULT_ASSIGNMENT_THRESHOLD, parents=None,
                  children=None, references=None, databases=None, steps=None, public=True,
                  description=None, private_notes=None, tree=None):
         """
@@ -44,7 +45,7 @@ class GenomeProperty(object):
         if references is None:
             references = []
         if threshold is None:
-            threshold = 0
+            threshold = DEFAULT_ASSIGNMENT_THRESHOLD
 
         self.id = accession_id
         self.name = name

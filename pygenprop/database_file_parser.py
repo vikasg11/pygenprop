@@ -6,14 +6,16 @@ Created by: Lee Bergstrand (2017)
 Description: A parser for parsing genome properties flat files into a rooted DAG of genome properties.
 """
 
-from pygenprop.step import Step
-from pygenprop.evidence import Evidence
-from pygenprop.genome_property import GenomeProperty
-from pygenprop.functional_element import FunctionalElement
-from pygenprop.database_reference import DatabaseReference
-from pygenprop.tree import GenomePropertiesTree
-from pygenprop.literature_reference import LiteratureReference
 from itertools import groupby
+
+from pygenprop.evidence import Evidence
+from pygenprop.database_reference import DatabaseReference
+from pygenprop.functional_element import FunctionalElement
+from pygenprop.genome_property import GenomeProperty
+from pygenprop.literature_reference import LiteratureReference
+from pygenprop.step import Step
+from pygenprop.tree import GenomePropertiesTree
+from pygenprop import constants
 
 
 def parse_genome_properties_flat_file(genome_property_file):
@@ -26,7 +28,7 @@ def parse_genome_properties_flat_file(genome_property_file):
     genome_properties = []
     current_genome_property_record = []
     for line in genome_property_file:
-        if not line.strip() == '//':
+        if not line.strip() == constants.FLATFILE_RECORD_TERMINATOR:
             current_genome_property_record.append(create_marker_and_content(line))
         else:
             collapsed_genome_property_record = unwrap_genome_property_record(current_genome_property_record)
@@ -61,13 +63,11 @@ def unwrap_genome_property_record(genome_property_record):
                 Consecutive markers (often 'CC' and '**') markers are collapsed to one tuple.
     """
     collapsed_genome_property_record = []
-    non_collapse_makers = ('EV', 'RQ')
-
     # Bin rows with consecutive markers using groupby. Collapse consecutive markers in bin.
     for bin_marker, binned in groupby(genome_property_record, lambda x: x[0]):
         bin_contents = (row_content for row_marker, row_content in binned)
 
-        if bin_marker in non_collapse_makers:
+        if bin_marker in constants.FLATFILE_NON_COLLAPSIBLE_MARKERS:
             for content in bin_contents:
                 collapsed_genome_property_record.append((bin_marker, content))
         else:
@@ -84,7 +84,6 @@ def parse_genome_property(genome_property_record):
     :return: A single genome property object.
     """
     # A list of record markers related to the genome property.
-    core_genome_property_markers = ('AC', 'DE', 'TP', 'TH', 'PN', 'CC', '**')
     gathered_core_genome_property_markers = {}
 
     reference_index = False
@@ -93,17 +92,17 @@ def parse_genome_property(genome_property_record):
 
     current_index = 0
     for marker, content in genome_property_record:
-        if marker == 'RN':
+        if marker == constants.MARKER_REFERENCE_NUMBER:
             if not reference_index:
                 reference_index = current_index
-        elif marker == 'DC':
+        elif marker == constants.MARKER_DATABASE_TITLE:
             if not database_index:
                 database_index = current_index
-        elif marker == '--':
+        elif marker == constants.FLATFILE_CORE_SECTION_END:
             step_index = current_index + 1
             break  # If we have reach steps we have covered all core_genome_property_markers and can leave the loop.
-        elif marker in core_genome_property_markers:
-            if marker == 'TH':
+        elif marker in constants.FLATFILE_PROPERTY_CORE_MARKERS:
+            if marker == constants.MARKER_THRESHOLD:
                 content = int(content)
             gathered_core_genome_property_markers[marker] = content
 
@@ -135,13 +134,13 @@ def parse_genome_property(genome_property_record):
     else:
         steps = []
 
-    new_genome_property = GenomeProperty(accession_id=gathered_core_genome_property_markers.get('AC'),
-                                         name=gathered_core_genome_property_markers.get('DE'),
-                                         property_type=gathered_core_genome_property_markers.get('TP'),
-                                         threshold=gathered_core_genome_property_markers.get('TH'),
-                                         parents=gathered_core_genome_property_markers.get('PN'),
-                                         description=gathered_core_genome_property_markers.get('CC'),
-                                         private_notes=gathered_core_genome_property_markers.get('**'),
+    new_genome_property = GenomeProperty(accession_id=gathered_core_genome_property_markers.get(constants.MARKER_ACCESSION),
+                                         name=gathered_core_genome_property_markers.get(constants.MARKER_DESCRIPTION),
+                                         property_type=gathered_core_genome_property_markers.get(constants.MARKER_PROPERTY_TYPE),
+                                         threshold=gathered_core_genome_property_markers.get(constants.MARKER_THRESHOLD),
+                                         parents=gathered_core_genome_property_markers.get(constants.MARKER_PARENT),
+                                         description=gathered_core_genome_property_markers.get(constants.MARKER_COMMENT),
+                                         private_notes=gathered_core_genome_property_markers.get(constants.MARKER_PRIVATE_NOTES),
                                          references=references,
                                          databases=databases,
                                          steps=steps)
@@ -159,32 +158,32 @@ def parse_database_references(genome_property_record):
     :param genome_property_record: A list of marker, content tuples representing genome property flat file lines.
     :return: A list of DatabaseReference objects.
     """
-    database_reference_markers = ('DC', 'DR')
-
     database_references = []
     current_database_reference = {}
     for marker, content in genome_property_record:
-        if marker in database_reference_markers:
+        if marker in constants.FLATFILE_DATABASE_REFERENCE_MARKERS:
             if marker in current_database_reference:
-                database_references.append(DatabaseReference(record_title=current_database_reference.get('DC'),
-                                                             database_name=current_database_reference.get('DN'),
-                                                             record_ids=current_database_reference.get('DI')))
+                database_references.append(DatabaseReference(
+                    record_title=current_database_reference.get(constants.MARKER_DATABASE_TITLE),
+                    database_name=current_database_reference.get(constants.MARKER_DATABASE_NAME),
+                    record_ids=current_database_reference.get(constants.MARKER_DATABASE_IDENTIFIERS)))
 
                 current_database_reference = {marker: content}
             else:
-                if marker == 'DR':
+                if marker == constants.MARKER_DATABASE_REFERENCE:
                     split_content = filter(None, content.split(';'))
                     cleaned_content = list(map(lambda evidence: evidence.strip(), split_content))
                     database_name = cleaned_content[0]
                     database_records = cleaned_content[1:]
-                    current_database_reference['DN'] = database_name
-                    current_database_reference['DI'] = database_records
+                    current_database_reference[constants.MARKER_DATABASE_NAME] = database_name
+                    current_database_reference[constants.MARKER_DATABASE_IDENTIFIERS] = database_records
 
                 current_database_reference[marker] = content
 
-    database_references.append(DatabaseReference(record_title=current_database_reference.get('DC'),
-                                                 database_name=current_database_reference.get('DN'),
-                                                 record_ids=current_database_reference.get('DI')))
+    database_references.append(DatabaseReference(
+        record_title=current_database_reference.get(constants.MARKER_DATABASE_TITLE),
+        database_name=current_database_reference.get(constants.MARKER_DATABASE_NAME),
+        record_ids=current_database_reference.get(constants.MARKER_DATABASE_IDENTIFIERS)))
     return database_references
 
 
@@ -196,33 +195,33 @@ def parse_literature_references(genome_property_record):
     :return: A list of LiteratureReference objects.
     """
     # A list of record markers related to literature references.
-    literature_reference_markers = ('RN', 'RM', 'RT', 'RA', 'RL')
-
     literature_references = []
     current_literature_reference = {}
     for marker, content in genome_property_record:
-        if marker in literature_reference_markers:
+        if marker in constants.FLATFILE_LITERATURE_REFERENCE_MARKERS:
             if marker in current_literature_reference:
-                literature_references.append(LiteratureReference(number=current_literature_reference.get('RN'),
-                                                                 pubmed_id=current_literature_reference.get('RM'),
-                                                                 title=current_literature_reference.get('RT'),
-                                                                 authors=current_literature_reference.get('RA'),
-                                                                 journal=current_literature_reference.get('RL')))
-                if marker == 'RN':
+                literature_references.append(LiteratureReference(
+                    number=current_literature_reference.get(constants.MARKER_REFERENCE_NUMBER),
+                    pubmed_id=current_literature_reference.get(constants.MARKER_REFERENCE_PMID),
+                    title=current_literature_reference.get(constants.MARKER_REFERENCE_TITLE),
+                    authors=current_literature_reference.get(constants.MARKER_REFERENCE_AUTHORS),
+                    journal=current_literature_reference.get(constants.MARKER_REFERENCE_JOURNAL)))
+                if marker == constants.MARKER_REFERENCE_NUMBER:
                     content = int(content.strip('[]'))
 
                 current_literature_reference = {marker: content}
             else:
-                if marker == 'RN':
+                if marker == constants.MARKER_REFERENCE_NUMBER:
                     content = int(content.strip('[]'))
 
                 current_literature_reference[marker] = content
 
-    literature_references.append(LiteratureReference(number=current_literature_reference.get('RN'),
-                                                     pubmed_id=current_literature_reference.get('RM'),
-                                                     title=current_literature_reference.get('RT'),
-                                                     authors=current_literature_reference.get('RA'),
-                                                     journal=current_literature_reference.get('RL')))
+    literature_references.append(LiteratureReference(
+        number=current_literature_reference.get(constants.MARKER_REFERENCE_NUMBER),
+        pubmed_id=current_literature_reference.get(constants.MARKER_REFERENCE_PMID),
+        title=current_literature_reference.get(constants.MARKER_REFERENCE_TITLE),
+        authors=current_literature_reference.get(constants.MARKER_REFERENCE_AUTHORS),
+        journal=current_literature_reference.get(constants.MARKER_REFERENCE_JOURNAL)))
     return literature_references
 
 
@@ -233,13 +232,12 @@ def parse_steps(genome_property_record):
     :param genome_property_record: A list of marker, content tuples representing genome property flat file lines.
     :return: A list of Step objects.
     """
-    step_markers = ('SN', 'ID', 'DN', 'RQ', 'EV', 'TG')
     steps = []
     current_step_markers = []
     step_number = 0
     for marker, content in genome_property_record:
-        if marker in step_markers:
-            if not marker == 'SN':
+        if marker in constants.FLATFILE_STEP_MARKERS:
+            if not marker == constants.MARKER_STEP_NUMBER:
                 current_step_markers.append((marker, content))
             else:
                 if current_step_markers:
@@ -263,27 +261,25 @@ def parse_functional_elements(genome_property_record):
     :param genome_property_record: A list of marker, content tuples representing genome property flat file lines.
     :return: A list of functional_element objects.
     """
-    functional_element_markers = ('ID', 'DN', 'RQ')
     functional_elements = []
     current_functional_element = {}
 
-    evidence_markers = ('EV', 'TG')
     current_evidence = []
 
     for marker, content in genome_property_record:
-        if marker in functional_element_markers:
+        if marker in constants.FLATFILE_FUNCTIONAL_ELEMENT_MARKERS:
             if marker in current_functional_element:
                 found_evidence = parse_evidences(current_evidence)
                 current_evidence = []
 
-                functional_elements.append(FunctionalElement(identifier=current_functional_element.get('ID'),
-                                                             name=current_functional_element.get('DN'),
-                                                             required=current_functional_element.get('RQ'),
+                functional_elements.append(FunctionalElement(identifier=current_functional_element.get(constants.MARKER_FUNCTIONAL_ELEMENT_ID),
+                                                             name=current_functional_element.get(constants.MARKER_FUNCTIONAL_ELEMENT_NAME),
+                                                             required=current_functional_element.get(constants.MARKER_REQUIRED),
                                                              evidence=found_evidence))
 
                 current_functional_element = {marker: content}
             else:
-                if marker == 'RQ':  # Required should true content is 1.
+                if marker == constants.MARKER_REQUIRED:  # Required should true content is 1.
                     if int(content) == 1:
                         content = True
                     else:
@@ -291,7 +287,7 @@ def parse_functional_elements(genome_property_record):
 
                 current_functional_element[marker] = content
 
-        elif marker in evidence_markers:
+        elif marker in constants.FLATFILE_EVIDENCE_MARKERS:
             current_evidence.append((marker, content))
         else:
             continue  # Move on if marker is not a functional element marker or evidence marker.
@@ -301,9 +297,9 @@ def parse_functional_elements(genome_property_record):
     else:
         evidence = None
 
-    functional_elements.append(FunctionalElement(identifier=current_functional_element.get('ID'),
-                                                 name=current_functional_element.get('DN'),
-                                                 required=current_functional_element.get('RQ'),
+    functional_elements.append(FunctionalElement(identifier=current_functional_element.get(constants.MARKER_FUNCTIONAL_ELEMENT_ID),
+                                                 name=current_functional_element.get(constants.MARKER_FUNCTIONAL_ELEMENT_NAME),
+                                                 required=current_functional_element.get(constants.MARKER_REQUIRED),
                                                  evidence=evidence))
     return functional_elements
 
@@ -315,18 +311,17 @@ def parse_evidences(genome_property_record):
     :param genome_property_record: A list of marker, content tuples representing genome property flat file lines.
     :return: A list of evidence objects.
     """
-    evidence_markers = ('EV', 'TG')
     evidences = []
     current_evidence = {}
     for marker, content in genome_property_record:
-        if marker in evidence_markers:
+        if marker in constants.FLATFILE_EVIDENCE_MARKERS:
             if marker in current_evidence:
                 new_evidence = parse_single_evidence(current_evidence)
 
                 evidences.append(new_evidence)
                 current_evidence = {marker: content}
             else:
-                if marker == 'EV' or marker == 'TG':
+                if marker in constants.FLATFILE_EVIDENCE_MARKERS:
                     current_evidence[marker] = content
 
     new_evidence = parse_single_evidence(current_evidence)
@@ -342,8 +337,8 @@ def parse_single_evidence(current_evidence_dictionary):
     :param current_evidence_dictionary: A dictionary containing EV and TG to content string mappings.
     :return: An Evidence object.
     """
-    evidence_string = current_evidence_dictionary.get('EV')
-    gene_ontology_string = current_evidence_dictionary.get('TG')
+    evidence_string = current_evidence_dictionary.get(constants.MARKER_EVIDENCE)
+    gene_ontology_string = current_evidence_dictionary.get(constants.MARKER_GO_TERMS)
 
     sufficient = False
     if evidence_string:

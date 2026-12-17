@@ -8,8 +8,6 @@ Description: The genome property tree class.
 
 import json
 import csv
-import pandas as pd
-
 from pygenprop.genome_property import GenomeProperty
 
 
@@ -185,6 +183,8 @@ class GenomePropertiesTree(object):
 
         :return: A pandas dataframe.
         """
+        import pandas as pd
+
         consortium_mapping = []
         for genome_property in self:
             for step in genome_property.steps:

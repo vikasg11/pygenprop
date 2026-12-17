@@ -13,14 +13,12 @@ from math import isnan
 
 import pandas as pd
 import pickle
-from skbio.sequence import Protein
-from sqlalchemy import engine as SQLAlchemyEngine
-from sqlalchemy import select
-from sqlalchemy.orm import sessionmaker
-
 from pygenprop.assign import AssignmentCache, AssignmentCacheWithMatches
-from pygenprop.assignment_database import Base, Sample, PropertyAssignment, StepAssignment, InterProScanMatch, \
-    Sequence, step_match_association_table
+from pygenprop.fasta import ProteinRecord
+from pygenprop.constants import (ASSIGNMENT_NO, ASSIGNMENT_PARTIAL, ASSIGNMENT_YES,
+                                 DATABASE_ASSIGNMENT_NO, DATABASE_ASSIGNMENT_PARTIAL,
+                                 DATABASE_ASSIGNMENT_YES)
+from pygenprop.lib import format_genome_property_identifier
 from pygenprop.tree import GenomePropertiesTree
 
 
@@ -208,7 +206,7 @@ class GenomePropertiesResults(object):
             else:
                 property_result = property_results.loc[genome_property_id].tolist()
         except KeyError:
-            property_result = ['NO'] * len(property_results.columns)
+            property_result = [ASSIGNMENT_NO] * len(property_results.columns)
 
         return property_result
 
@@ -233,7 +231,7 @@ class GenomePropertiesResults(object):
             else:
                 property_result = step_results.loc[genome_property_id].loc[step_number].tolist()
         except KeyError:
-            property_result = ['NO'] * len(step_results.columns)
+            property_result = [ASSIGNMENT_NO] * len(step_results.columns)
         return property_result
 
     @staticmethod
@@ -250,7 +248,8 @@ class GenomePropertiesResults(object):
 
         if only_drop_no_assignments:
             results_to_drop = \
-                [column for column in single_value_columns if results_transposed[column].unique()[0] == 'NO']
+                [column for column in single_value_columns
+                 if results_transposed[column].unique()[0] == ASSIGNMENT_NO]
         else:
             results_to_drop = [column for column in single_value_columns]  # Drop all single value columns.
 
@@ -305,13 +304,16 @@ class GenomePropertiesResults(object):
 
         return node_dict
 
-    def to_assignment_database(self, engine: SQLAlchemyEngine, drop_existing=True):
+    def to_assignment_database(self, engine, drop_existing=True):
         """
         Write the given results object to an SQL database.
 
         :param drop_existing: Drop all existing tables in the database before insert.
         :param engine: An SQLAlchemyEngine connection object.
         """
+
+        from sqlalchemy.orm import sessionmaker
+        from pygenprop.assignment_database import Base, Sample, PropertyAssignment, StepAssignment
 
         if drop_existing:
             Base.metadata.drop_all(engine)
@@ -336,7 +338,7 @@ class GenomePropertiesResults(object):
                 for step_number in self.get_step_numbers_for_property(property_identifier):
                     step_result = self.get_step_result(property_identifier, step_number, sample=sample.name)
 
-                    if step_result == 'YES':
+                    if step_result == ASSIGNMENT_YES:
                         current_steps_assignments.append(StepAssignment(number=step_number,
                                                                         property_assignment=property_assignment))
                     else:
@@ -369,6 +371,8 @@ def load_assignment_caches_from_database(engine):
     :param engine: An SQLAlchemy engine
     :return: List of assignment caches representing the assignments stored in the database.
     """
+    from sqlalchemy.orm import sessionmaker
+    from pygenprop.assignment_database import Sample
     current_session = sessionmaker(bind=engine)()
 
     assignment_caches = []
@@ -390,16 +394,24 @@ def load_sample_assignments_from_database(sample_cache, sample, engine):
     :param sample: A Sample object (SQLAlchemy table class)
     :param engine: An SQLAlchemy engine
     """
+    from sqlalchemy import select
+    from pygenprop.assignment_database import PropertyAssignment, StepAssignment, Sample
+
     property_id_col = 'property_identifier'
     assignment_col = 'assignment'
 
     statement = select(PropertyAssignment.property_number, PropertyAssignment.numeric_assignment).join(
         PropertyAssignment.sample).where(Sample.name == sample.name)
 
-    prop_result = pd.read_sql(statement, engine)
-    prop_result.columns = [property_id_col, assignment_col]
-    prop_result[property_id_col] = prop_result[property_id_col].apply(lambda x: 'GenProp{0:04d}'.format(x))
-    prop_result[assignment_col] = prop_result[assignment_col].map({0: 'YES', 1: 'PARTIAL', 2: 'NO'})
+    with engine.connect() as connection:
+        prop_rows = connection.execute(statement).fetchall()
+    prop_result = pd.DataFrame(prop_rows, columns=[property_id_col, assignment_col])
+    prop_result[property_id_col] = prop_result[property_id_col].apply(format_genome_property_identifier)
+    prop_result[assignment_col] = prop_result[assignment_col].map({
+        DATABASE_ASSIGNMENT_YES: ASSIGNMENT_YES,
+        DATABASE_ASSIGNMENT_PARTIAL: ASSIGNMENT_PARTIAL,
+        DATABASE_ASSIGNMENT_NO: ASSIGNMENT_NO,
+    })
 
     for property_identifier, property_assignment in prop_result.itertuples(index=False, name=None):
         sample_cache.cache_property_assignment(property_identifier, property_assignment)
@@ -407,12 +419,13 @@ def load_sample_assignments_from_database(sample_cache, sample, engine):
     statement2 = select(PropertyAssignment.property_number, StepAssignment.number).join(
         StepAssignment.property_assignment).join(PropertyAssignment.sample).where(Sample.name == sample.name)
 
-    step_result = pd.read_sql(statement2, engine)
-    step_result.columns = [property_id_col, 'step_number']
-    step_result[property_id_col] = step_result[property_id_col].apply(lambda x: 'GenProp{0:04d}'.format(x))
+    with engine.connect() as connection:
+        step_rows = connection.execute(statement2).fetchall()
+    step_result = pd.DataFrame(step_rows, columns=[property_id_col, 'step_number'])
+    step_result[property_id_col] = step_result[property_id_col].apply(format_genome_property_identifier)
 
     for property_identifier, step_number in step_result.itertuples(index=False, name=None):
-        sample_cache.cache_step_assignment(property_identifier, step_number, 'YES')
+        sample_cache.cache_step_assignment(property_identifier, step_number, ASSIGNMENT_YES)
 
 
 class GenomePropertiesResultsWithMatches(GenomePropertiesResults):
@@ -574,13 +587,16 @@ class GenomePropertiesResultsWithMatches(GenomePropertiesResults):
         else:
             raise KeyError
 
-    def to_assignment_database(self, engine: SQLAlchemyEngine, drop_existing=True):
+    def to_assignment_database(self, engine, drop_existing=True):
         """
         Write the given results object to an SQL database.
 
         :param drop_existing: Drop all existing tables in the database before insert.
         :param engine: An SQLAlchemyEngine connection object.
         """
+
+        from sqlalchemy.orm import sessionmaker
+        from pygenprop.assignment_database import Base, Sample, InterProScanMatch, Sequence
 
         if drop_existing:
             Base.metadata.drop_all(engine)
@@ -697,7 +713,8 @@ class GenomePropertiesResultsWithMatches(GenomePropertiesResults):
         :return: A protein object
         """
         metadata = {'id': match_row['Protein_Accession'], 'description': ('(From ' + match_row['Sample_Name'] + ')')}
-        return Protein(sequence=match_row['Sequence'], metadata=metadata)
+        return ProteinRecord(sequence=match_row['Sequence'], identifier=metadata['id'],
+                             description=metadata['description'])
 
     @staticmethod
     def create_interproscan_match(match_row):
@@ -707,6 +724,8 @@ class GenomePropertiesResultsWithMatches(GenomePropertiesResults):
         :param match_row: A dataframe row from a step matches dataframe
         :return: An assignment database InterProScanMatch sqlalchemy object
         """
+
+        from pygenprop.assignment_database import InterProScanMatch
 
         return InterProScanMatch(sequence_identifier=match_row['Protein_Accession'],
                                  interpro_signature=match_row['Signature_Accession'],
@@ -720,6 +739,8 @@ class GenomePropertiesResultsWithMatches(GenomePropertiesResults):
         :param match_row: A dataframe row from a step matches dataframe
         :return: An assignment database InterProScanMatch sqlalchemy object
         """
+        from pygenprop.assignment_database import Sequence
+
         return Sequence(identifier=match_row['Protein_Accession'], sequence=match_row['Sequence'])
 
     @staticmethod
@@ -776,6 +797,10 @@ def load_assignment_caches_from_database_with_matches(engine):
     :param engine: An SQLAlchemy engine
     :return: List of assignment caches representing the assignments stored in the database.
     """
+    from sqlalchemy import select
+    from sqlalchemy.orm import sessionmaker
+    from pygenprop.assignment_database import Sample, InterProScanMatch, Sequence, \
+        step_match_association_table, StepAssignment, PropertyAssignment
     current_session = sessionmaker(bind=engine)()
 
     assignment_caches = []
@@ -789,8 +814,9 @@ def load_assignment_caches_from_database_with_matches(engine):
         query_part_three = query_part_two.join(StepAssignment).join(PropertyAssignment).join(Sample)
         final_query = query_part_three.filter(Sample.name == sample.name).distinct()
 
-        matches_frame = pd.read_sql(final_query.statement, engine)
-        matches_frame.columns = ['Signature_Accession', 'Protein_Accession', 'E-value', 'Sequence']
+        match_rows = current_session.execute(final_query.statement).fetchall()
+        matches_frame = pd.DataFrame(match_rows, columns=['Signature_Accession', 'Protein_Accession',
+                                                         'E-value', 'Sequence'])
         matches_frame.set_index('Signature_Accession', inplace=True)
 
         sample_cache = AssignmentCacheWithMatches(sample_name=sample.name)

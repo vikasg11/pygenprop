@@ -155,7 +155,7 @@ class TestStep(unittest.TestCase):
         step_one_genome_properties = steps[0].genome_properties
         step_two_genome_properties = steps[1].genome_properties
 
-        self.assertEquals(len(step_one_genome_properties), 1)
-        self.assertEquals(step_one_genome_properties[0].id, 'GenProp0089')
-        self.assertEquals(len(step_two_genome_properties), 1)
-        self.assertEquals(step_two_genome_properties[0].id, 'GenProp0092')
+        self.assertEqual(len(step_one_genome_properties), 1)
+        self.assertEqual(step_one_genome_properties[0].id, 'GenProp0089')
+        self.assertEqual(len(step_two_genome_properties), 1)
+        self.assertEqual(step_two_genome_properties[0].id, 'GenProp0092')

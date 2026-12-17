@@ -49,7 +49,7 @@ class TestResults(unittest.TestCase):
         self.assertEqual(results.get_step_result('GenProp0232', 1), ['YES'])
         self.assertEqual(results.get_step_result('GenProp0000', 2), ['NO'])
 
-        self.assertEquals(len(results.tree), len(results.property_results.index))
+        self.assertEqual(len(results.tree), len(results.property_results.index))
 
     def test_multiple_results(self):
         """Test parsing multiple longform genome properties assignment files into assignment results."""

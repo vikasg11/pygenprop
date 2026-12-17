@@ -1,0 +1,37 @@
+name: Build and smoke-test PyGenProp wheel
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ext]
+
+jobs:
+  wheel-assignment:
+    runs-on: ubuntu-latest
+    env:
+      GENOME_PROPERTIES_URL: ${{ vars.GENOME_PROPERTIES_URL || 'https://raw.githubusercontent.com/ebi-pf-team/genome-properties/rel2.0/flatfiles/genomeProperties.txt' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Build wheel
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build --wheel
+      - name: Install core wheel without optional dependencies
+        run: python -m pip install --no-deps dist/*.whl
+      - name: Fetch catalogue flat file
+        run: curl --fail --location "$GENOME_PROPERTIES_URL" --output genomeProperties.txt
+      - name: Assign fixture TSV
+        run: >-
+          pygenprop assign
+          --database genomeProperties.txt
+          --tsv pygenprop/testing/test_constants/C_chlorochromatii_CaD3.tsv
+          --output assignment.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pygenprop-test-wheel-and-assignment
+          path: |
+            dist/*.whl
+            assignment.json

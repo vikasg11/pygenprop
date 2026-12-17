@@ -102,3 +102,7 @@ ENV/
 data
 .idea
 genomeProperties.txt
+
+# Local agent guidance and task planning; keep out of the public fork.
+/AGENTS.md
+/Tasks.md

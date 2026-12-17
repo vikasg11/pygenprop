@@ -6,7 +6,7 @@ Created by: Lee Bergstrand (2018)
 Description: Setup for installing pygenprop.
 """
 
-from setuptools import setup
+from setuptools import find_packages, setup
 
 # read the contents of your README file
 from os import path
@@ -21,13 +21,10 @@ setup(name='pygenprop',
       author='Lee Bergstrand',
       author_email='lee.h.bergstrand@gmail.com',
       license='Apache License 2.0',
-      packages=['pygenprop'],
+      packages=find_packages(exclude=['pygenprop.testing', 'pygenprop.testing.*']),
       install_requires=[
-          'numpy>=1.16.5',
-          'Cython>=0.29.13',
           'pandas>=1.1.5',
-          'sqlalchemy>=1.3.23,<=1.4.47',
-          'scikit-bio>=0.5.5'
+          'sqlalchemy>=1.3.23,<=1.4.47'
       ],
       scripts=['bin/pygenprop'],
       zip_safe=True,

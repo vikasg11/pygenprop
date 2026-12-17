@@ -24,7 +24,15 @@ At its core, the library contains five major components:
 Installation
 ------------
 
-Pygenprop is compatible with Python 3.6 or higher (3.5 may work, but it is not tested). Requirements can be found in ```environment.yaml```.
+The standard installation includes pandas and SQLAlchemy for the full command-
+line interface, DataFrame analysis API, and Micromeda commands:
+
+```shell
+pip install pygenprop
+```
+
+Pygenprop is compatible with Python 3.7 or higher. The flat-file commands do not
+import pandas or SQLAlchemy unless a workflow needs them at runtime.
 
 #### To install from PyPi
 
@@ -194,26 +202,53 @@ results_reconstituted_with_proteins = GenomePropertiesResultsWithMatches(*assign
                                                                          properties_tree=tree)
 ```
 
+The standard installation includes the pandas and SQLAlchemy dependencies used
+by the DataFrame-based results API and database-backed Micromeda methods.
+
 ### Command-line Interface (CLI)
 
-The command-line interface of Pygenprop is used primarily for generating and working with [Micromeda files](https://github.com/Micromeda/pygenprop/blob/master/README.md#micromeda-files). It possesses three sub-commands and is installed when Pygenprop is installed.
+The flat-file commands are the recommended interface for assigning properties
+and for exporting data to applications such as the Genome Properties website.
+They operate directly on `genomeProperties.txt` and do not create a database.
 
+```shell
+pygenprop assign -d genomeProperties.txt -i proteins.tsv -o assignment.json
+pygenprop export -d genomeProperties.txt -o catalogue.json
+pygenprop list -d genomeProperties.txt --type METAPATH
+pygenprop show -d genomeProperties.txt GenProp0001
+pygenprop search -d genomeProperties.txt "carbon fixation"
 ```
-usage: pygenprop [-h] {build,merge,info,preprocess} ...
 
-A command-line interface for generating and manipulating Micromeda pathway annotation files.
+`assign` returns one record per property, including property and step calls,
+without importing pandas. This is the same path intended for the Pyodide worker.
+`export` writes a versioned JSON catalogue containing hierarchy, descriptions,
+references, database links, steps, functional elements, and evidence identifiers.
+`list`, `show`, and `search` return JSON and read the same parsed flat file.
+Pass `-o -` to write command output to standard output (the default for all but
+`export`).
 
-positional arguments:
-  {build,merge,info,preprocess}
-                        Available Sub-commands
-    build               Generate a Micromeda file containing pathway annotations for one or more genomes. Supporting InterProScan and protein sequence information can also be optionally incorporated.
-    merge               Merge multiple Micromeda files into a single output Micromeda file.
-    info                Summarize the contents of a Micromeda file.
-    preprocess          Replace FASTA header accessions with a numeric identifiers.
+The `Build and smoke-test PyGenProp wheel` GitHub Actions workflow uses the
+repository variable `GENOME_PROPERTIES_URL` for the flat-file URL. If it is not
+set, the workflow uses the Genome Properties 2.0 release URL.
 
-optional arguments:
-  -h, --help            show this help message and exit
+The same `pygenprop` command exposes both the flat-file commands above and the
+Micromeda compatibility commands: `build`, `merge`, `info`, and `preprocess`.
+Run `pygenprop --help` to see the complete command list. The Micromeda commands
+are documented below and in the [Micromeda guide](https://github.com/Micromeda/pygenprop/blob/master/README.md#micromeda-files).
+`build`, `merge`, and `info` use SQLAlchemy. `preprocess` uses the standard-
+library FASTA reader. Database dependencies are loaded only when a database-
+backed command is invoked.
+
+The Pyodide worker uses the same package code with the dependency install
+disabled, because its flat-file assignment and catalogue flows do not need
+pandas or SQLAlchemy:
+
+```python
+await micropip.install(pygenprop_wheel_url, deps=False)
 ```
+
+The worker should keep to the flat-file assignment and catalogue APIs and avoid
+the pandas-backed results and Micromeda database APIs.
 
 The **build** command is used to generate Micromeda files. It requires a copy of ```genomeProperties.txt```. InterProScan TSV files are used as input.
 

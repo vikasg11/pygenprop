@@ -6,13 +6,13 @@ Created by: Lee Bergstrand (2017)
 Description: Functions for assigning genome properties.
 """
 
-import pandas as pd
-
 from pygenprop.evidence import Evidence
 from pygenprop.functional_element import FunctionalElement
 from pygenprop.genome_property import GenomeProperty
 from pygenprop.step import Step
 from pygenprop.tree import GenomePropertiesTree
+from pygenprop.constants import (ASSIGNMENT_NO, ASSIGNMENT_PARTIAL, ASSIGNMENT_YES,
+                                 DEFAULT_ASSIGNMENT_THRESHOLD)
 
 
 class AssignmentCache(object):
@@ -265,10 +265,10 @@ class AssignmentCache(object):
         if sufficient_evidence_assignments:
             sufficient_assignment = calculate_step_or_functional_element_assignment(sufficient_evidence_assignments,
                                                                                     sufficient_scheme=True)
-            if sufficient_assignment == 'YES':
-                functional_element_assignment = 'YES'
+            if sufficient_assignment == ASSIGNMENT_YES:
+                functional_element_assignment = ASSIGNMENT_YES
             else:
-                functional_element_assignment = 'NO'
+                functional_element_assignment = ASSIGNMENT_NO
         else:
             evidence_assignments = [assignment for assignment, sufficient in evidence_assignments_and_sufficients]
             functional_element_assignment = calculate_step_or_functional_element_assignment(evidence_assignments)
@@ -291,11 +291,11 @@ class AssignmentCache(object):
             unique_interpro_member_identifiers = self.interpro_signature_accessions
             if unique_interpro_member_identifiers:
                 if unique_interpro_member_identifiers.isdisjoint(set(current_evidence.evidence_identifiers)):
-                    evidence_assignment = 'NO'
+                    evidence_assignment = ASSIGNMENT_NO
                 else:
-                    evidence_assignment = 'YES'
+                    evidence_assignment = ASSIGNMENT_YES
             else:
-                evidence_assignment = 'NO'
+                evidence_assignment = ASSIGNMENT_NO
 
         return evidence_assignment
 
@@ -336,6 +336,8 @@ class AssignmentCache(object):
         :param self: Per-sample genome properties results from the long form parser.
         :return: A tuple containing an property assignment table and step assignments table.
         """
+
+        import pandas as pd
 
         # Take known assignments and matched InterPro member database
         # identifiers and calculate assignments for all properties.
@@ -411,8 +413,12 @@ class AssignmentCacheWithMatches(AssignmentCache):
 
         AssignmentCache.__init__(self, interpro_signature_accessions=identifiers, sample_name=sample_name)
 
+from pygenprop.constants import (ASSIGNMENT_NO, ASSIGNMENT_PARTIAL, ASSIGNMENT_YES, DEFAULT_ASSIGNMENT_THRESHOLD)
 
-def calculate_property_assignment_from_required_steps(required_step_assignments: list, threshold: int = 0):
+def calculate_property_assignment_from_required_steps(
+    required_step_assignments: list,
+    threshold: int = DEFAULT_ASSIGNMENT_THRESHOLD,
+):
     """
     Takes the assignment results for each required step of a genome property and uses them to
     assign a result for the property itself. This is the classic algorithm used by EBI Genome Properties.
@@ -453,14 +459,14 @@ def calculate_property_assignment_from_required_steps(required_step_assignments:
     :param threshold: The threshold of 'YES' assignments necessary for a 'PARTIAL' assignment.
     :return: The parent's assignment result.
     """
-    yes_count = required_step_assignments.count('YES')
+    yes_count = required_step_assignments.count(ASSIGNMENT_YES)
 
     if yes_count == len(required_step_assignments):
-        genome_property_result = 'YES'
+        genome_property_result = ASSIGNMENT_YES
     elif yes_count > threshold:
-        genome_property_result = 'PARTIAL'
+        genome_property_result = ASSIGNMENT_PARTIAL
     else:
-        genome_property_result = 'NO'
+        genome_property_result = ASSIGNMENT_NO
 
     return genome_property_result
 
@@ -479,15 +485,15 @@ def calculate_property_assignment_from_all_steps(child_assignments: list):
     :param child_assignments: A list of assignment results for child steps or genome properties.
     :return: The parents assignment result.
     """
-    yes_count = child_assignments.count('YES')
-    no_count = child_assignments.count('NO')
+    yes_count = child_assignments.count(ASSIGNMENT_YES)
+    no_count = child_assignments.count(ASSIGNMENT_NO)
 
     if yes_count == len(child_assignments):
-        genome_property_result = 'YES'
+        genome_property_result = ASSIGNMENT_YES
     elif no_count == len(child_assignments):
-        genome_property_result = 'NO'
+        genome_property_result = ASSIGNMENT_NO
     else:
-        genome_property_result = 'PARTIAL'
+        genome_property_result = ASSIGNMENT_PARTIAL
 
     return genome_property_result
 
@@ -515,19 +521,19 @@ def calculate_step_or_functional_element_assignment(child_assignments: list, suf
     :param child_assignments: A list containing strings of YES, NO or PARTIAL
     :return: The assignment as either YES or NO.
     """
-    no_count = child_assignments.count('NO')
+    no_count = child_assignments.count(ASSIGNMENT_NO)
 
     # Given a list of sufficient evidences, any could be PARTIAL or YES and the result would be YES.
     if sufficient_scheme:
         if no_count < len(child_assignments):
-            result = 'YES'
+            result = ASSIGNMENT_YES
         else:
-            result = 'NO'
+            result = ASSIGNMENT_NO
     # Given a list of non-sufficient evidences, all evidences have to be YES or PARTIAL or the result would be NO.
     else:
         if no_count == 0:
-            result = 'YES'
+            result = ASSIGNMENT_YES
         else:
-            result = 'NO'
+            result = ASSIGNMENT_NO
 
     return result

@@ -118,5 +118,5 @@ class TestGenomeProperty(unittest.TestCase):
 
         required_steps = new_property.required_steps
 
-        self.assertEquals(len(required_steps), 1)
-        self.assertEquals(required_steps[0].name, 'Selfish genetic elements One')
+        self.assertEqual(len(required_steps), 1)
+        self.assertEqual(required_steps[0].name, 'Selfish genetic elements One')

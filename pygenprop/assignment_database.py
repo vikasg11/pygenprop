@@ -9,6 +9,10 @@ Description: A set of classes for generating an assignment database.
 from sqlalchemy import Column, Integer, String, ForeignKey, Float, Table
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import relationship
+from pygenprop.constants import (ASSIGNMENT_NO, ASSIGNMENT_PARTIAL, ASSIGNMENT_YES,
+                                 DATABASE_ASSIGNMENT_NO, DATABASE_ASSIGNMENT_PARTIAL,
+                                 DATABASE_ASSIGNMENT_UNKNOWN, DATABASE_ASSIGNMENT_YES)
+from pygenprop.lib import format_genome_property_identifier
 
 Base = declarative_base()
 
@@ -46,12 +50,12 @@ class PropertyAssignment(Base):
         :return: The assignment as a word.
         """
         assignment_type = self.numeric_assignment
-        if assignment_type == 0:
-            assignment = 'YES'
-        elif assignment_type == 1:
-            assignment = 'PARTIAL'
-        elif assignment_type == 2:
-            assignment = 'NO'
+        if assignment_type == DATABASE_ASSIGNMENT_YES:
+            assignment = ASSIGNMENT_YES
+        elif assignment_type == DATABASE_ASSIGNMENT_PARTIAL:
+            assignment = ASSIGNMENT_PARTIAL
+        elif assignment_type == DATABASE_ASSIGNMENT_NO:
+            assignment = ASSIGNMENT_NO
         else:
             assignment = 'unknown'
 
@@ -65,7 +69,7 @@ class PropertyAssignment(Base):
         """
         existing_property_number = self.property_number
         if existing_property_number:
-            return 'GenProp{0:04d}'.format(existing_property_number)
+            return format_genome_property_identifier(existing_property_number)
         else:
             return 'unknown'
 
@@ -83,14 +87,14 @@ class PropertyAssignment(Base):
         Takes word assignments stores them as integers
         :param value: The property assignment as YES, NO, or PARTIAL
         """
-        if value == 'YES':
-            self.numeric_assignment = 0
-        elif value == 'PARTIAL':
-            self.numeric_assignment = 1
-        elif value == 'NO':
-            self.numeric_assignment = 2
+        if value == ASSIGNMENT_YES:
+            self.numeric_assignment = DATABASE_ASSIGNMENT_YES
+        elif value == ASSIGNMENT_PARTIAL:
+            self.numeric_assignment = DATABASE_ASSIGNMENT_PARTIAL
+        elif value == ASSIGNMENT_NO:
+            self.numeric_assignment = DATABASE_ASSIGNMENT_NO
         else:
-            self.numeric_assignment = 3
+            self.numeric_assignment = DATABASE_ASSIGNMENT_UNKNOWN
 
     def __repr__(self):
         sample = self.sample
@@ -125,7 +129,7 @@ class StepAssignment(Base):
     property_assignment = relationship('PropertyAssignment', back_populates='step_assignments')
     interproscan_matches = relationship('InterProScanMatch', secondary=step_match_association_table,
                                         back_populates='step_assignments')
-    assignment = 'YES'
+    assignment = ASSIGNMENT_YES
 
     def __repr__(self):
         property_assignment = self.property_assignment
